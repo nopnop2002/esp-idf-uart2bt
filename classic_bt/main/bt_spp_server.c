@@ -72,8 +72,8 @@ static void esp_spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param)
 	case ESP_SPP_CLOSE_EVT:
 		ESP_LOGI(TAG, "ESP_SPP_CLOSE_EVT status:%d handle:%"PRIu32" close_by_remote:%d", param->close.status,
 			param->close.handle, param->close.async);
-		cmdBuf.spp_handle = param->data_ind.handle;
 		cmdBuf.spp_event_id = SPP_CLOSE_EVT;
+		cmdBuf.spp_handle = param->data_ind.handle;
 		err = xQueueSendFromISR(xQueueSpp, &cmdBuf, NULL);
 		if (err != pdPASS) {
 			ESP_LOGE(TAG, "xQueueSendFromISR Fail");
@@ -83,11 +83,7 @@ static void esp_spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param)
 		if (param->start.status == ESP_SPP_SUCCESS) {
 			ESP_LOGI(TAG, "ESP_SPP_START_EVT handle:%"PRIu32" sec_id:%d scn:%d", param->start.handle, param->start.sec_id,
 				param->start.scn);
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 3, 0)
 			esp_bt_gap_set_device_name(DEVICE_NAME);
-#else
-			esp_bt_dev_set_device_name(DEVICE_NAME);
-#endif
 			esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
 		} else {
 			ESP_LOGE(TAG, "ESP_SPP_START_EVT status:%d", param->start.status);
@@ -143,8 +139,8 @@ static void esp_spp_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param)
 	case ESP_SPP_SRV_OPEN_EVT:
 		ESP_LOGI(TAG, "ESP_SPP_SRV_OPEN_EVT status:%d handle:%"PRIu32" rem_bda:[%s]", param->srv_open.status,
 			param->srv_open.handle, bda2str(param->srv_open.rem_bda, bda_str, sizeof(bda_str)));
-		cmdBuf.spp_handle = param->data_ind.handle;
 		cmdBuf.spp_event_id = SPP_SRV_OPEN_EVT;
+		cmdBuf.spp_handle = param->data_ind.handle;
 		err = xQueueSendFromISR(xQueueSpp, &cmdBuf, NULL);
 		if (err != pdPASS) {
 			ESP_LOGE(TAG, "xQueueSendFromISR Fail");
@@ -191,19 +187,6 @@ void esp_bt_gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
 		}
 		break;
 
-#if (CONFIG_EXAMPLE_SSP_ENABLED == true)
-	case ESP_BT_GAP_CFM_REQ_EVT:
-		ESP_LOGI(TAG, "ESP_BT_GAP_CFM_REQ_EVT Please compare the numeric value:%"PRIu32, param->cfm_req.num_val);
-		esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, true);
-		break;
-	case ESP_BT_GAP_KEY_NOTIF_EVT:
-		ESP_LOGI(TAG, "ESP_BT_GAP_KEY_NOTIF_EVT passkey:%"PRIu32, param->key_notif.passkey);
-		break;
-	case ESP_BT_GAP_KEY_REQ_EVT:
-		ESP_LOGI(TAG, "ESP_BT_GAP_KEY_REQ_EVT Please enter passkey!");
-		break;
-#endif
-
 	case ESP_BT_GAP_MODE_CHG_EVT:
 		ESP_LOGI(TAG, "ESP_BT_GAP_MODE_CHG_EVT mode:%d bda:[%s]", param->mode_chg.mode,
 			 bda2str(param->mode_chg.bda, bda_str, sizeof(bda_str)));
@@ -221,9 +204,9 @@ void spp_task(void* pvParameters)
 	ESP_LOGI(pcTaskGetName(NULL), "Start");
 
 	char bda_str[18] = {0};
-	esp_err_t ret;
 	ESP_ERROR_CHECK(esp_bt_controller_mem_release(ESP_BT_MODE_BLE));
 
+	esp_err_t ret;
 	esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
 	if ((ret = esp_bt_controller_init(&bt_cfg)) != ESP_OK) {
 		ESP_LOGE(pcTaskGetName(NULL), "%s initialize controller failed: %s\n", __func__, esp_err_to_name(ret));
@@ -235,21 +218,12 @@ void spp_task(void* pvParameters)
 		return;
 	}
 
-#if (ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 2, 0))
 	esp_bluedroid_config_t bluedroid_cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
-#if (CONFIG_EXAMPLE_SSP_ENABLED == true)
 	bluedroid_cfg.ssp_en = false;
-#endif
 	if ((ret = esp_bluedroid_init_with_cfg(&bluedroid_cfg)) != ESP_OK) {
 		ESP_LOGE(pcTaskGetName(NULL), "%s initialize bluedroid failed: %s", __func__, esp_err_to_name(ret));
 		return;
 	}
-#else
-	if ((ret = esp_bluedroid_init()) != ESP_OK) {
-		ESP_LOGE(pcTaskGetName(NULL), "%s initialize bluedroid failed: %s\n", __func__, esp_err_to_name(ret));
-		return;
-	}
-#endif
 
 	if ((ret = esp_bluedroid_enable()) != ESP_OK) {
 		ESP_LOGE(pcTaskGetName(NULL), "%s enable bluedroid failed: %s\n", __func__, esp_err_to_name(ret));
@@ -266,27 +240,15 @@ void spp_task(void* pvParameters)
 		return;
 	}
 
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 	esp_spp_cfg_t bt_spp_cfg = {
 		.mode = esp_spp_mode,
 		.enable_l2cap_ertm = true,
 		.tx_buffer_size = 0, /* Only used for ESP_SPP_MODE_VFS mode */
 	};
 	if ((ret = esp_spp_enhanced_init(&bt_spp_cfg)) != ESP_OK) {
-#else
-	if ((ret = esp_spp_init(esp_spp_mode)) != ESP_OK) {
-#endif
-	//if ((ret = esp_spp_init(esp_spp_mode)) != ESP_OK) {
 		ESP_LOGE(pcTaskGetName(NULL), "%s spp init failed: %s\n", __func__, esp_err_to_name(ret));
 		return;
 	}
-
-#if (CONFIG_EXAMPLE_SSP_ENABLED == true)
-	/* Set default parameters for Secure Simple Pairing */
-	esp_bt_sp_param_t param_type = ESP_BT_SP_IOCAP_MODE;
-	esp_bt_io_cap_t iocap = ESP_BT_IO_CAP_IO;
-	esp_bt_gap_set_security_param(param_type, &iocap, sizeof(uint8_t));
-#endif
 
 	/*
 	 * Set default parameters for Legacy Pairing
@@ -322,6 +284,7 @@ void spp_task(void* pvParameters)
 				}
 			}
 		} else if (cmdBuf.spp_event_id == SPP_DATA_IND_EVT) {
+			ESP_LOGI(pcTaskGetName(NULL), "cmdBuf.length=%d", cmdBuf.length);
 			ESP_LOG_BUFFER_HEXDUMP(pcTaskGetName(NULL), cmdBuf.payload, cmdBuf.length, ESP_LOG_INFO);
 			BaseType_t err = xQueueSend(xQueueUart, &cmdBuf, portMAX_DELAY);
 			if (err != pdPASS) {
